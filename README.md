@@ -1,6 +1,6 @@
 # GameLoc Studio
 
-GameLoc Studio is a Windows desktop app for localizing Unity game text in JSON dumps. It includes translation editing, RTL rendering, dump building, JSON search/editing, and a BepInEx plugin helper.
+GameLoc Studio is a Windows desktop app for localizing Unity game text in JSON dumps. It recursively scans nested JSON for `m_Text` string fields without case-sensitive key matching, and includes translation editing, RTL rendering, dump building, JSON search/editing, and a BepInEx plugin helper.
 
 ## Requirements
 

@@ -40,6 +40,32 @@ def test_field_profile(tmp_path):
     assert rep.files_written == 1 and rep.entries_written == 2
 
 
+def test_field_profile_matches_nested_m_text_case_insensitively(tmp_path):
+    d = tmp_path / "d"; d.mkdir()
+    write(d / "a.json", {
+        "m_Text": "Play",
+        "components": [
+            {"m_text": "Options"},
+            {"nested": {"m_Text": "Play", "m_text": 42}},
+        ],
+    })
+    p = load_profiles()["TextMeshPro m_text"]
+    found = extractors.scan(p, d)
+    assert set(found) == {"Play", "Options"}
+    assert found["Play"].count == 2
+    assert found["Play"].type == "m_Text"
+    assert p.mode_for(found["Play"].id or None, found["Play"].type) == "visual"
+    assert p.mode_for(found["Options"].id or None, found["Options"].type) == "tmp"
+
+    report = extractors.apply(p, d, tmp_path / "out", {"Play": "شروع", "Options": "تنظیمات"})
+    out = json.loads((tmp_path / "out" / "a.json").read_text(encoding="utf-8"))
+    assert out["m_Text"] == for_visual("شروع")
+    assert out["components"][0]["m_text"] == for_tmp("تنظیمات")
+    assert out["components"][1]["nested"]["m_Text"] == for_visual("شروع")
+    assert out["components"][1]["nested"]["m_text"] == 42
+    assert report.entries_written == 3
+
+
 def sample_table():
     def rec(i, t, ty, tr):
         return {"lineID": i, "owner": "Narrator", "text": t, "textType": ty,

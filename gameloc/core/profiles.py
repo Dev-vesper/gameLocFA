@@ -34,7 +34,7 @@ class Profile:
     skip_types: list = dc_field(default_factory=list)
     # drawing
     default_mode: str = "tmp"
-    mode_by_type: dict = dc_field(default_factory=dict)   # {"0": "visual"}
+    mode_by_type: dict = dc_field(default_factory=dict)   # {"0": "visual"}; field profiles may use field names
     mode_by_id: list = dc_field(default_factory=list)     # [{"from": 1, "to": 9, "mode": "visual"}]
     width: int = 55
     strip_pattern: str = ""                            # removed in visual mode

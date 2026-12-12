@@ -56,7 +56,7 @@ class ProjectTab(QWidget):
         self.summary = QLabel("")
 
         form = QFormLayout()
-        form.addRow("Dump folder (JSON):", self.dump)
+        form.addRow("Dump folder (JSON; recursive m_Text scan):", self.dump)
         form.addRow("Output folder:", self.out)
         form.addRow("Translations file (created automatically if empty):", self.store)
         form.addRow("Profile:", self.profile)

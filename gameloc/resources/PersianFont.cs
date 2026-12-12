@@ -9,12 +9,14 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
-[BepInPlugin("ir.test.persianfont", "PersianFont", "0.8.0")]
+[BepInPlugin("ir.test.persianfont", "PersianFont", "0.9.0")]
 public class PersianFont : BaseUnityPlugin
 {
     static TMP_FontAsset persian;
     static BepInEx.Logging.ManualLogSource log;
     static string fontFile, osName;
+    static Font osFont;
+    static bool osFontResolved;
     static HashSet<string> keepAlignment, forceRight, forceLeft;
     static int autoRightAlignMinLength;
     static bool logTexts;
@@ -39,7 +41,7 @@ public class PersianFont : BaseUnityPlugin
         fontFile = Config.Bind("Font", "File", "Vazirmatn-Regular.ttf",
             "Font file (.ttf/.otf) inside BepInEx\\plugins").Value;
         osName = Config.Bind("Font", "OsName", "Vazirmatn",
-            "Family name of the same font if installed in Windows (used for Adventure Creator menus)").Value;
+            "Installed font family used for Unity UI, TextMeshPro, and Adventure Creator menus").Value;
         keepAlignment = ParsePaths(Config.Bind("Alignment", "KeepAlignment", "",
             "Semicolon-separated object paths whose alignment must not be changed").Value);
         forceRight = ParsePaths(Config.Bind("Alignment", "ForceRight", "",
@@ -52,6 +54,9 @@ public class PersianFont : BaseUnityPlugin
             "Log full object paths for Persian text objects").Value;
         SceneManager.sceneLoaded += OnScene;
         Canvas.willRenderCanvases += FixDirection;
+        Scene activeScene = SceneManager.GetActiveScene();
+        if (activeScene.IsValid())
+            OnScene(activeScene, LoadSceneMode.Single);
     }
 
     static HashSet<string> ParsePaths(string value)
@@ -80,23 +85,34 @@ public class PersianFont : BaseUnityPlugin
     {
         if (persian == null)
         {
-            string path = FontPath();
-            if (!File.Exists(path)) { log.LogError("Font file not found: " + path); return; }
-            persian = TMP_FontAsset.CreateFontAsset(new Font(path));
+            Font sourceFont = ResolveFont();
+            if (sourceFont == null) return;
+            persian = TMP_FontAsset.CreateFontAsset(sourceFont);
             if (persian == null) { log.LogError("CreateFontAsset failed"); return; }
             persian.name = "PersianRuntime";
             persian.hideFlags = HideFlags.HideAndDontSave;
-            log.LogInfo("Font OK, test glyphs: " + persian.TryAddCharacters("پچژگ"));
+            persian.atlasPopulationMode = AtlasPopulationMode.Dynamic;
+            log.LogInfo("TMP font asset created: " + persian.name
+                + "; dynamic atlas enabled; test glyphs available="
+                + persian.TryAddCharacters("پچژگ"));
         }
 
+        int assetsSeen = 0;
+        int fallbacksAdded = 0;
         foreach (TMP_FontAsset f in Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
         {
             if (f == persian) continue;
+            assetsSeen++;
             if (f.fallbackFontAssetTable == null)
                 f.fallbackFontAssetTable = new List<TMP_FontAsset>();
             if (!f.fallbackFontAssetTable.Contains(persian))
+            {
                 f.fallbackFontAssetTable.Add(persian);
+                fallbacksAdded++;
+            }
         }
+        log.LogInfo("TMP fallback registration for scene " + scene.name + ": added "
+            + fallbacksAdded + " fallback(s) across " + assetsSeen + " font asset(s).");
     }
 
     static bool IsPersian(string s)
@@ -110,7 +126,42 @@ public class PersianFont : BaseUnityPlugin
 
     static readonly HashSet<int> seen = new HashSet<int>();
 
-    static Font osFont;
+    static Font ResolveFont()
+    {
+        if (osFontResolved) return osFont;
+        osFontResolved = true;
+
+        string installedName = null;
+        if (!string.IsNullOrEmpty(osName))
+            foreach (string name in Font.GetOSInstalledFontNames())
+                if (name.IndexOf(osName, StringComparison.OrdinalIgnoreCase) >= 0
+                    && (installedName == null || name.Length < installedName.Length))
+                    installedName = name;
+
+        if (installedName != null)
+        {
+            osFont = Font.CreateDynamicFontFromOSFont(installedName, 36);
+            if (osFont != null)
+            {
+                log.LogInfo("Using installed font: " + installedName);
+                return osFont;
+            }
+            log.LogWarning("Could not create a dynamic font from installed font: " + installedName);
+        }
+
+        string path = FontPath();
+        if (File.Exists(path))
+        {
+            log.LogWarning("Font family '" + osName + "' is not available as an installed font; "
+                + "trying the plugin font file: " + path);
+            osFont = new Font(path);
+            return osFont;
+        }
+
+        log.LogError("No usable Persian font found. Install '" + osName
+            + "' or place the configured font file at: " + path);
+        return null;
+    }
 
     // Adventure Creator draws some menus itself: replace the font of every element
     static void FixAcFonts()
@@ -130,27 +181,8 @@ public class PersianFont : BaseUnityPlugin
         catch (TargetInvocationException) { return; }  // AC not ready yet
         if (list == null) return;
 
-        if (osFont == null)
-        {
-            string pick = null;
-            if (!string.IsNullOrEmpty(osName))
-                foreach (string n in Font.GetOSInstalledFontNames())
-                    if (n.IndexOf(osName, StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        if (pick == null || n.Length < pick.Length) pick = n;
-                    }
-            if (pick != null)
-            {
-                log.LogInfo("Using installed font: " + pick);
-                osFont = Font.CreateDynamicFontFromOSFont(pick, 36);
-            }
-            else
-            {
-                log.LogWarning("'" + osName + "' is not installed in Windows; trying the font file for "
-                    + "Adventure Creator menus. If those stay unstyled, install the font for all users.");
-                osFont = new Font(FontPath());
-            }
-        }
+        Font menuFont = ResolveFont();
+        if (menuFont == null) return;
 
         foreach (object menu in list)
         {
@@ -160,8 +192,8 @@ public class PersianFont : BaseUnityPlugin
             {
                 FieldInfo font = e.GetType().GetField("font");
                 if (font == null || font.FieldType != typeof(Font)) continue;
-                if ((Font)font.GetValue(e) == osFont) continue;
-                font.SetValue(e, osFont);
+                if ((Font)font.GetValue(e) == menuFont) continue;
+                font.SetValue(e, menuFont);
                 log.LogInfo("AC font set: " + Field(menu, "title") + " / " + Field(e, "title")
                     + " / source=" + Field(menu, "menuSource"));
             }
@@ -178,10 +210,18 @@ public class PersianFont : BaseUnityPlugin
     {
         if (Time.frameCount % 30 == 0) FixAcFonts();
 
-        // diagnostic: report Persian text that is not TextMeshPro
+        // Legacy UI text needs a regular Unity Font; TMP fallback assets do not apply to it.
         foreach (UnityEngine.UI.Text u in Object.FindObjectsOfType<UnityEngine.UI.Text>())
-            if (logTexts && IsPersian(u.text) && seen.Add(u.GetInstanceID()))
-                log.LogInfo("Persian text: " + u.text + " | path: " + TransformPath(u.transform));
+        {
+            if (!IsPersian(u.text)) continue;
+            Font legacyFont = ResolveFont();
+            if (legacyFont != null && u.font != legacyFont) u.font = legacyFont;
+            if (logTexts && seen.Add(u.GetInstanceID()))
+                log.LogInfo("Persian text: " + u.text + " | component=UnityEngine.UI.Text"
+                    + " | font=" + (u.font == null ? "<null>" : u.font.name)
+                    + " | pluginFontApplied=" + (legacyFont != null && u.font == legacyFont)
+                    + " | path: " + TransformPath(u.transform));
+        }
 
         foreach (TMP_Text t in Object.FindObjectsOfType<TMP_Text>())
         {
@@ -195,8 +235,18 @@ public class PersianFont : BaseUnityPlugin
                 || alignmentStates.ContainsKey(t.GetInstanceID());
             if (needsPath) path = TransformPath(t.transform);
             if (logTexts && rtl && seen.Add(t.GetInstanceID()))
-                log.LogInfo("Persian text: " + t.text + " | path: "
-                    + (path ?? TransformPath(t.transform)));
+            {
+                TMP_FontAsset currentFont = t.font;
+                bool fallbackApplied = persian != null && currentFont != null
+                    && currentFont.fallbackFontAssetTable != null
+                    && currentFont.fallbackFontAssetTable.Contains(persian);
+                log.LogInfo("Persian text: " + t.text
+                    + " | component=" + t.GetType().FullName
+                    + " | fontAsset=" + (currentFont == null ? "<null>" : currentFont.name)
+                    + " | persianFallbackApplied=" + fallbackApplied
+                    + " | RTL=" + t.isRightToLeftText
+                    + " | path: " + (path ?? TransformPath(t.transform)));
+            }
 
             bool shouldAlign = false;
             HorizontalAlignmentOptions target = t.horizontalAlignment;

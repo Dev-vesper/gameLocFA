@@ -65,7 +65,7 @@ class PluginTab(QWidget):
             lay.addWidget(w)
         lay.addWidget(QLabel(
             "Also needed: BepInEx 5 (x64) unpacked into the game folder, and Vazirmatn-Regular.ttf "
-            "inside BepInEx\\plugins and installed in Windows (for all users)."))
+            "inside BepInEx\\plugins, with Vazirmatn installed in Windows for all users."))
         self.detect_btn.clicked.connect(self.detect)
         self.install_btn.clicked.connect(self.install)
         self.run_btn.clicked.connect(self.run)

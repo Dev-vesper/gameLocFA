@@ -1,7 +1,10 @@
 {
   "name": "TextMeshPro m_text",
   "kind": "field",
-  "description": "All TextMeshPro texts (field m_text). Menus, settings, captions.",
+  "description": "Recursively finds m_Text strings. Lowercase m_text uses TMP; capitalized m_Text uses visual output for legacy Unity UI text.",
   "field": "m_text",
-  "default_mode": "tmp"
+  "default_mode": "tmp",
+  "mode_by_type": {
+    "m_Text": "visual"
+  }
 }

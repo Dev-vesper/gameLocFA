@@ -35,10 +35,12 @@ def _dig(node, path):
 
 
 def _walk_field(node, name):
-    """Yield every dict that has a string under `name`."""
+    """Yield each dict and matching string field name, regardless of casing."""
     if isinstance(node, dict):
-        if isinstance(node.get(name), str):
-            yield node
+        folded_name = name.casefold()
+        for key, value in node.items():
+            if isinstance(key, str) and key.casefold() == folded_name and isinstance(value, str):
+                yield node, key
         for v in node.values():
             yield from _walk_field(v, name)
     elif isinstance(node, list):
@@ -47,11 +49,11 @@ def _walk_field(node, name):
 
 
 def _records(profile: Profile, data):
-    """Yield (key, record, id, type) for each translatable record."""
+    """Yield (key, record, id, type, source field name) for each record."""
     if profile.kind == "field":
-        for rec in _walk_field(data, profile.field):
-            if rec[profile.field].strip():
-                yield rec[profile.field], rec, "", ""
+        for rec, field_name in _walk_field(data, profile.field):
+            if rec[field_name].strip():
+                yield rec[field_name], rec, "", field_name, field_name
         return
     items = _dig(data, profile.array_path)
     if not isinstance(items, list):
@@ -63,7 +65,7 @@ def _records(profile: Profile, data):
         if rtype in profile.skip_types:
             continue
         rid = str(rec[profile.id_key])
-        yield rid, rec, rid, rtype
+        yield rid, rec, rid, rtype, None
 
 
 def scan(profile: Profile, folder, progress=None) -> dict:
@@ -76,7 +78,7 @@ def scan(profile: Profile, folder, progress=None) -> dict:
             data = load_json(path)
         except (ValueError, OSError):
             continue
-        for key, rec, rid, rtype in _records(profile, data):
+        for key, rec, rid, rtype, _ in _records(profile, data):
             e = entries.get(key)
             if e is None:
                 source = key if profile.kind == "field" else str(rec.get(profile.source_key, ""))
@@ -119,14 +121,16 @@ def apply(profile: Profile, folder, out_dir, translations: dict, types=None, pro
             report.unreadable.append(path.name)
             continue
         n = 0
-        for key, rec, rid, rtype in _records(profile, data):
+        for key, rec, rid, rtype, field_name in _records(profile, data):
             fa = translations.get(key, "")
             if not fa:
                 continue
             mode = profile.mode_for(rid or None, rtype if rtype != "" else None)  # type 0 is valid
             value = render(fa, mode, profile.width, profile.strip_pattern)
             if profile.kind == "field":
-                rec[profile.field] = value
+                if field_name is None:
+                    raise RuntimeError("matched field name is missing")
+                rec[field_name] = value
             elif not _set_target(profile, rec, value):
                 report.warnings.append("%s: target of %s is not a list" % (path.name, key))
                 continue
