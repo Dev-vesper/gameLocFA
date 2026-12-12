@@ -69,6 +69,8 @@ jobs:
             --name GameLocStudio `
             --icon assets\GameLocStudio.ico `
             --add-data "assets/GameLocStudio.ico;assets" `
+            --add-data "assets/BepInEx_win_x64_5.4.23.6.zip;assets" `
+            --add-data "assets/Vazirmatn-Regular.ttf;assets" `
             --add-data "gameloc/profiles;gameloc/profiles" `
             --add-data "gameloc/resources/PersianFont.cs;gameloc/resources" `
             run.py

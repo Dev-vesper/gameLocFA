@@ -134,6 +134,77 @@ def test_buildplugin(tmp_path):
     assert '/r:"Game_Data\\Managed\\UnityEngine.dll"' in bat and "TextMeshPro" not in bat
     buildplugin.install(info)
     assert (tmp_path / "PersianFont.cs").exists() and (tmp_path / "build_plugin.bat").exists()
+    assert not (tmp_path / "winhttp.dll").exists()
+    assert (tmp_path / "BepInEx" / "core" / "BepInEx.dll").read_bytes() == b""
+    assert (tmp_path / "BepInEx" / "plugins" / buildplugin.DEFAULT_FONT_NAME).is_file()
+    assert buildplugin.get_font_settings(info) == {
+        "File": buildplugin.DEFAULT_FONT_NAME,
+        "OsName": buildplugin.DEFAULT_FONT_FAMILY,
+    }
+
+
+def test_install_bundled_bepinex_when_not_present(tmp_path):
+    managed = tmp_path / "Game_Data" / "Managed"; managed.mkdir(parents=True)
+    (managed / "Assembly-CSharp.dll").write_bytes(b"")
+    info = buildplugin.detect(tmp_path)
+
+    buildplugin.install(info)
+
+    assert info.bepinex
+    assert (tmp_path / "winhttp.dll").is_file()
+    assert (tmp_path / "BepInEx" / "core" / "BepInEx.dll").is_file()
+    assert (tmp_path / "BepInEx" / "plugins" / buildplugin.DEFAULT_FONT_NAME).is_file()
+
+
+def test_install_bundled_bepinex_refuses_partial_loader(tmp_path):
+    root = tmp_path / "game"; root.mkdir()
+    loader = root / "winhttp.dll"; loader.write_bytes(b"existing")
+    info = buildplugin.GameInfo(root, data_dir="Game_Data", backend="mono")
+
+    try:
+        buildplugin.install_bepinex(info)
+    except ValueError as error:
+        assert "already exists without its core files" in str(error)
+    else:
+        raise AssertionError("an existing loader must not be overwritten")
+    assert loader.read_bytes() == b"existing"
+
+
+def test_install_bundled_setup_preserves_custom_font(tmp_path):
+    managed = tmp_path / "Game_Data" / "Managed"; managed.mkdir(parents=True)
+    (managed / "Assembly-CSharp.dll").write_bytes(b"")
+    info = buildplugin.detect(tmp_path)
+    buildplugin.install(info)
+
+    custom_font = tmp_path / "Custom Font.otf"; custom_font.write_bytes(b"custom")
+    buildplugin.set_font(info, custom_font, "Custom Family")
+    buildplugin.install(info)
+
+    assert buildplugin.get_font_settings(info) == {
+        "File": "Custom Font.otf",
+        "OsName": "Custom Family",
+    }
+    assert (tmp_path / "BepInEx" / "plugins" / "Custom Font.otf").read_bytes() == b"custom"
+    assert (tmp_path / "BepInEx" / "plugins" / buildplugin.DEFAULT_FONT_NAME).is_file()
+
+
+def test_bepinex_archive_rejects_paths_outside_game_folder(tmp_path, monkeypatch):
+    import zipfile
+
+    archive_path = tmp_path / "unsafe.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr("../escaped.txt", "not allowed")
+    game = tmp_path / "game"; game.mkdir()
+    info = buildplugin.GameInfo(game, data_dir="Game_Data", backend="mono")
+    monkeypatch.setattr(buildplugin, "BEPINEX_ARCHIVE", archive_path)
+
+    try:
+        buildplugin.install_bepinex(info)
+    except ValueError as error:
+        assert "unsafe path" in str(error)
+    else:
+        raise AssertionError("archive paths must stay inside the game folder")
+    assert not (tmp_path / "escaped.txt").exists()
 
 
 def test_buildplugin_path_with_spaces(tmp_path):

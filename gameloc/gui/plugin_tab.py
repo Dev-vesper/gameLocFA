@@ -20,11 +20,12 @@ class PluginTab(QWidget):
         self.report = QLabel("Choose the game folder (where the .exe is).")
         self.report.setWordWrap(True)
         self.detect_btn = QPushButton("Detect")
-        self.install_btn = QPushButton("Copy plugin source + build script into the game folder")
+        self.install_btn = QPushButton("Install BepInEx, default font, and plugin build files")
         self.run_btn = QPushButton("Run build_plugin.bat (Windows)")
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.font = PathPicker("open", "Fonts (*.ttf *.otf)")
+        self.font.setText(str(buildplugin.DEFAULT_FONT_PATH))
         self.font_name = QLineEdit()
         self.font_name.setPlaceholderText("family name, filled in automatically")
         self.glyphs = QLabel()
@@ -44,6 +45,7 @@ class PluginTab(QWidget):
         self.alignment_btn.setProperty("variant", "primary")
         self.font.edit.editingFinished.connect(self.check_font)
         self.font_btn.clicked.connect(self.apply_font)
+        self.check_font()
         form = QFormLayout()
         form.addRow("Game folder:", self.game)
         form.addRow("Font file (.ttf/.otf):", self.font)
@@ -64,8 +66,8 @@ class PluginTab(QWidget):
         for w in (self.detect_btn, self.report, self.install_btn, self.run_btn, self.log):
             lay.addWidget(w)
         lay.addWidget(QLabel(
-            "Also needed: BepInEx 5 (x64) unpacked into the game folder, and Vazirmatn-Regular.ttf "
-            "inside BepInEx\\plugins, with Vazirmatn installed in Windows for all users."))
+            "The installer includes BepInEx 5 (Windows x64) and Vazirmatn-Regular.ttf. "
+            "Install Vazirmatn in Windows for all users; choose another .ttf/.otf above to use a custom font."))
         self.detect_btn.clicked.connect(self.detect)
         self.install_btn.clicked.connect(self.install)
         self.run_btn.clicked.connect(self.run)
@@ -83,6 +85,15 @@ class PluginTab(QWidget):
             self.force_left.setPlainText(settings["ForceLeft"])
             self.min_text_length.setValue(settings["AutoRightAlignMinLength"])
             self.log_texts.setChecked(settings["LogTexts"])
+            font_settings = buildplugin.get_font_settings(i)
+            configured_font = Path(font_settings["File"])
+            if not configured_font.is_absolute():
+                configured_font = i.folder / "BepInEx" / "plugins" / configured_font
+            if configured_font.is_file():
+                self.font.setText(str(configured_font))
+            else:
+                self.font.setText(str(buildplugin.DEFAULT_FONT_PATH))
+            self.check_font()
         except (OSError, ValueError) as e:
             QMessageBox.warning(self, "Plugin config", str(e))
         lines = ["Data folder: %s" % (i.data_dir or "not found"),
@@ -100,7 +111,11 @@ class PluginTab(QWidget):
         except (ValueError, OSError, AttributeError) as e:
             QMessageBox.warning(self, "Plugin", str(e))
             return
-        self.log.appendPlainText("Written: PersianFont.cs and " + str(bat))
+        self.detect()
+        self.log.appendPlainText(
+            "BepInEx is ready; any existing installation was left untouched.\n"
+            "Default Vazirmatn installed; any existing font selection was preserved.\n"
+            "Written: PersianFont.cs and " + str(bat))
 
     def apply_alignment(self):
         if not self._ensure_detected():
