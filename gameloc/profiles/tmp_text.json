@@ -1,0 +1,7 @@
+{
+  "name": "TextMeshPro m_text",
+  "kind": "field",
+  "description": "All TextMeshPro texts (field m_text). Menus, settings, captions.",
+  "field": "m_text",
+  "default_mode": "tmp"
+}

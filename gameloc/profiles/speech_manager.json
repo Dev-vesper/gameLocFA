@@ -1,0 +1,18 @@
+{
+  "name": "Adventure Creator SpeechManager",
+  "kind": "table",
+  "description": "Dialogue table (lines.Array). Fills the Portuguese slot; keywords are skipped.",
+  "array_path": ["lines", "Array"],
+  "id_key": "lineID",
+  "source_key": "text",
+  "target_path": ["translationText", "Array"],
+  "target_index": 0,
+  "type_key": "textType",
+  "context_key": "owner",
+  "skip_types": [9],
+  "default_mode": "tmp",
+  "mode_by_type": {"0": "visual"},
+  "mode_by_id": [{"from": 312, "to": 324, "mode": "visual"}],
+  "width": 55,
+  "strip_pattern": "\\[wait:[^\\]]*\\]"
+}
