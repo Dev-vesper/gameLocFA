@@ -1,4 +1,5 @@
 """Detect a Unity game and prepare the BepInEx font/RTL plugin build."""
+import configparser
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -58,6 +59,90 @@ def install(info: GameInfo):
 
 
 CONFIG_NAME = "ir.test.persianfont.cfg"
+ALIGNMENT_DEFAULTS = {
+    "KeepAlignment": "",
+    "ForceRight": "",
+    "ForceLeft": "",
+    "AutoRightAlignMinLength": "30",
+    "LogTexts": "false",
+}
+
+
+def _read_config(path):
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.optionxform = str
+    if path.exists():
+        try:
+            parser.read(path, encoding="utf-8")
+        except configparser.Error as e:
+            raise ValueError("could not read plugin config: %s" % e) from e
+    return parser
+
+
+def _write_config(path, parser):
+    try:
+        with path.open("w", encoding="utf-8") as f:
+            parser.write(f)
+    except configparser.Error as e:
+        raise ValueError("could not write plugin config: %s" % e) from e
+
+
+def get_alignment_settings(info):
+    """Return saved alignment settings, using plugin defaults when not configured."""
+    path = info.folder / "BepInEx" / "config" / CONFIG_NAME
+    parser = _read_config(path)
+    values = dict(ALIGNMENT_DEFAULTS)
+    if parser.has_section("Alignment"):
+        values.update(parser["Alignment"])
+    try:
+        values["AutoRightAlignMinLength"] = int(values["AutoRightAlignMinLength"])
+    except ValueError as e:
+        raise ValueError("AutoRightAlignMinLength must be an integer") from e
+    values["KeepAlignment"] = values["KeepAlignment"].replace(";", "\n")
+    values["ForceRight"] = values["ForceRight"].replace(";", "\n")
+    values["ForceLeft"] = values["ForceLeft"].replace(";", "\n")
+    values["LogTexts"] = values["LogTexts"].strip().lower() in ("true", "1", "yes", "on")
+    return values
+
+
+def _path_list(value):
+    paths = []
+    for item in value.replace("\r\n", "\n").replace("\r", "\n").replace(";", "\n").split("\n"):
+        item = item.strip().replace("\\", "/")
+        if item and item not in paths:
+            paths.append(item)
+    return paths
+
+
+def set_alignment(info, keep_alignment="", force_right="", force_left="",
+                  min_length=30, log_texts=False):
+    """Save automatic and per-object alignment preferences to the BepInEx config."""
+    if min_length < 0:
+        raise ValueError("minimum text length cannot be negative")
+    keep = _path_list(keep_alignment)
+    right = _path_list(force_right)
+    left = _path_list(force_left)
+    conflicts = {p.casefold() for p in right} & {p.casefold() for p in left}
+    if conflicts:
+        raise ValueError("an object cannot be in both ForceRight and ForceLeft")
+
+    config = info.folder / "BepInEx" / "config"
+    config.mkdir(parents=True, exist_ok=True)
+    path = config / CONFIG_NAME
+    parser = _read_config(path)
+    if not parser.has_section("Alignment"):
+        parser.add_section("Alignment")
+    values = {
+        "KeepAlignment": ";".join(keep),
+        "ForceRight": ";".join(right),
+        "ForceLeft": ";".join(left),
+        "AutoRightAlignMinLength": str(min_length),
+        "LogTexts": str(bool(log_texts)).lower(),
+    }
+    for key, value in values.items():
+        parser.set("Alignment", key, value)
+    _write_config(path, parser)
+    return path
 
 
 def set_font(info: GameInfo, font_path, os_name=""):
@@ -70,6 +155,11 @@ def set_font(info: GameInfo, font_path, os_name=""):
     plugins.mkdir(parents=True, exist_ok=True)
     config.mkdir(parents=True, exist_ok=True)
     shutil.copy(font, plugins / font.name)
-    (config / CONFIG_NAME).write_text(
-        "[Font]\n\nFile = %s\n\nOsName = %s\n" % (font.name, os_name.strip()), encoding="utf-8")
-    return plugins / font.name, config / CONFIG_NAME
+    path = config / CONFIG_NAME
+    parser = _read_config(path)
+    if not parser.has_section("Font"):
+        parser.add_section("Font")
+    parser.set("Font", "File", font.name)
+    parser.set("Font", "OsName", os_name.strip())
+    _write_config(path, parser)
+    return plugins / font.name, path

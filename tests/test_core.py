@@ -129,3 +129,39 @@ def test_set_font(tmp_path):
     assert f.read_bytes() == b"x" and f.parent.name == "plugins"
     text = cfg.read_text(encoding="utf-8")
     assert "File = My Font.ttf" in text and "OsName = My Font" in text and text.startswith("[Font]")
+
+
+def test_alignment_config_round_trip_and_preserves_font(tmp_path):
+    game = tmp_path / "g"; (game / "G_Data").mkdir(parents=True)
+    info = buildplugin.detect(game)
+    assert buildplugin.get_alignment_settings(info)["AutoRightAlignMinLength"] == 30
+
+    cfg = buildplugin.set_alignment(
+        info, "PauseMenu\\Back\\Label", "PauseMenu/Title/Label",
+        "PauseMenu/Cancel/Label", 42, True)
+    settings = buildplugin.get_alignment_settings(info)
+    assert settings == {
+        "KeepAlignment": "PauseMenu/Back/Label",
+        "ForceRight": "PauseMenu/Title/Label",
+        "ForceLeft": "PauseMenu/Cancel/Label",
+        "AutoRightAlignMinLength": 42,
+        "LogTexts": True,
+    }
+
+    font = tmp_path / "My Font.ttf"; font.write_bytes(b"x")
+    _, same_cfg = buildplugin.set_font(info, font, "My Font")
+    assert same_cfg == cfg
+    text = cfg.read_text(encoding="utf-8")
+    assert "[Font]" in text and "[Alignment]" in text
+    assert "File = My Font.ttf" in text and "AutoRightAlignMinLength = 42" in text
+
+
+def test_alignment_config_rejects_conflicting_overrides(tmp_path):
+    game = tmp_path / "g"; (game / "G_Data").mkdir(parents=True)
+    info = buildplugin.detect(game)
+    try:
+        buildplugin.set_alignment(info, force_right="Menu/Label", force_left="menu/label")
+    except ValueError as e:
+        assert "both ForceRight and ForceLeft" in str(e)
+    else:
+        raise AssertionError("overlapping alignment overrides must be rejected")

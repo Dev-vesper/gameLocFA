@@ -1,9 +1,10 @@
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import QProcess
 from PySide6.QtGui import QFontDatabase, QRawFont
-from PySide6.QtWidgets import (QFormLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
-                               QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGroupBox, QLabel, QLineEdit, QMessageBox,
+                               QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from ..core import buildplugin
 from .widgets import PathPicker
@@ -28,6 +29,17 @@ class PluginTab(QWidget):
         self.font_name.setPlaceholderText("family name, filled in automatically")
         self.glyphs = QLabel()
         self.font_btn = QPushButton("Use this font in the game")
+        self.keep_alignment = QPlainTextEdit()
+        self.force_right = QPlainTextEdit()
+        self.force_left = QPlainTextEdit()
+        for edit in (self.keep_alignment, self.force_right, self.force_left):
+            edit.setMaximumHeight(70)
+            edit.setPlaceholderText("One full object path per line, e.g. PauseMenu/Back/Label")
+        self.min_text_length = QSpinBox()
+        self.min_text_length.setRange(0, 100000)
+        self.min_text_length.setValue(30)
+        self.log_texts = QCheckBox("Log full paths of Persian text objects")
+        self.alignment_btn = QPushButton("Save alignment settings")
         self.font.edit.editingFinished.connect(self.check_font)
         self.font_btn.clicked.connect(self.apply_font)
         form = QFormLayout()
@@ -38,6 +50,15 @@ class PluginTab(QWidget):
         form.addRow("", self.font_btn)
         lay = QVBoxLayout(self)
         lay.addLayout(form)
+        alignment_box = QGroupBox("Text alignment")
+        alignment_form = QFormLayout(alignment_box)
+        alignment_form.addRow("Keep existing alignment:", self.keep_alignment)
+        alignment_form.addRow("Force right:", self.force_right)
+        alignment_form.addRow("Force left:", self.force_left)
+        alignment_form.addRow("Auto-right-align above (characters):", self.min_text_length)
+        alignment_form.addRow("", self.log_texts)
+        alignment_form.addRow("", self.alignment_btn)
+        lay.addWidget(alignment_box)
         for w in (self.detect_btn, self.report, self.install_btn, self.run_btn, self.log):
             lay.addWidget(w)
         lay.addWidget(QLabel(
@@ -46,12 +67,22 @@ class PluginTab(QWidget):
         self.detect_btn.clicked.connect(self.detect)
         self.install_btn.clicked.connect(self.install)
         self.run_btn.clicked.connect(self.run)
+        self.alignment_btn.clicked.connect(self.apply_alignment)
 
     def detect(self):
         if not self.game.text():
             return
         self.info = buildplugin.detect(self.game.text())
         i = self.info
+        try:
+            settings = buildplugin.get_alignment_settings(i)
+            self.keep_alignment.setPlainText(settings["KeepAlignment"])
+            self.force_right.setPlainText(settings["ForceRight"])
+            self.force_left.setPlainText(settings["ForceLeft"])
+            self.min_text_length.setValue(settings["AutoRightAlignMinLength"])
+            self.log_texts.setChecked(settings["LogTexts"])
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Plugin config", str(e))
         lines = ["Data folder: %s" % (i.data_dir or "not found"),
                  "Backend: %s%s" % (i.backend, "" if i.backend == "mono" else "  (this plugin needs a Mono game)"),
                  "BepInEx: %s" % ("installed" if i.bepinex else "NOT installed")]
@@ -60,13 +91,30 @@ class PluginTab(QWidget):
         self.report.setText("\n".join(lines))
 
     def install(self):
-        self.detect()
+        if not self._ensure_detected():
+            return
         try:
             bat = buildplugin.install(self.info)
         except (ValueError, OSError, AttributeError) as e:
             QMessageBox.warning(self, "Plugin", str(e))
             return
         self.log.appendPlainText("Written: PersianFont.cs and " + str(bat))
+
+    def apply_alignment(self):
+        if not self._ensure_detected():
+            return
+        try:
+            cfg = buildplugin.set_alignment(
+                self.info,
+                self.keep_alignment.toPlainText(),
+                self.force_right.toPlainText(),
+                self.force_left.toPlainText(),
+                self.min_text_length.value(),
+                self.log_texts.isChecked())
+        except (ValueError, OSError) as e:
+            QMessageBox.warning(self, "Alignment", str(e))
+            return
+        self.log.appendPlainText("Alignment config written: %s\nRestart the game to apply changes." % cfg)
 
     def run(self):
         if not sys.platform.startswith("win") or self.info is None:
@@ -96,9 +144,7 @@ class PluginTab(QWidget):
                             else "Missing letters: " + " ".join(missing))
 
     def apply_font(self):
-        if self.info is None:
-            self.detect()
-        if self.info is None or not self.font.text():
+        if not self._ensure_detected() or not self.font.text():
             QMessageBox.information(self, "Font", "Choose the game folder and a font file first.")
             return
         try:
@@ -108,3 +154,11 @@ class PluginTab(QWidget):
             return
         self.log.appendPlainText("Font copied: %s\nConfig written: %s\n"
                                  "No rebuild needed. Restart the game." % (f, cfg))
+
+    def _ensure_detected(self):
+        if not self.game.text():
+            self.info = None
+            return False
+        if self.info is None or self.info.folder.resolve() != Path(self.game.text()).resolve():
+            self.detect()
+        return self.info is not None

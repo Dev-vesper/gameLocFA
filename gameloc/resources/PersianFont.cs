@@ -9,12 +9,23 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
-[BepInPlugin("ir.test.persianfont", "PersianFont", "0.7.0")]
+[BepInPlugin("ir.test.persianfont", "PersianFont", "0.8.0")]
 public class PersianFont : BaseUnityPlugin
 {
     static TMP_FontAsset persian;
     static BepInEx.Logging.ManualLogSource log;
     static string fontFile, osName;
+    static HashSet<string> keepAlignment, forceRight, forceLeft;
+    static int autoRightAlignMinLength;
+    static bool logTexts;
+    static readonly Dictionary<int, AlignmentState> alignmentStates =
+        new Dictionary<int, AlignmentState>();
+
+    class AlignmentState
+    {
+        public HorizontalAlignmentOptions original;
+        public HorizontalAlignmentOptions applied;
+    }
 
     static string FontPath()
     {
@@ -29,8 +40,40 @@ public class PersianFont : BaseUnityPlugin
             "Font file (.ttf/.otf) inside BepInEx\\plugins").Value;
         osName = Config.Bind("Font", "OsName", "Vazirmatn",
             "Family name of the same font if installed in Windows (used for Adventure Creator menus)").Value;
+        keepAlignment = ParsePaths(Config.Bind("Alignment", "KeepAlignment", "",
+            "Semicolon-separated object paths whose alignment must not be changed").Value);
+        forceRight = ParsePaths(Config.Bind("Alignment", "ForceRight", "",
+            "Semicolon-separated object paths to align right").Value);
+        forceLeft = ParsePaths(Config.Bind("Alignment", "ForceLeft", "",
+            "Semicolon-separated object paths to align left").Value);
+        autoRightAlignMinLength = Math.Max(0, Config.Bind("Alignment", "AutoRightAlignMinLength", 30,
+            "Automatically align Persian text right above this character count").Value);
+        logTexts = Config.Bind("Alignment", "LogTexts", false,
+            "Log full object paths for Persian text objects").Value;
         SceneManager.sceneLoaded += OnScene;
         Canvas.willRenderCanvases += FixDirection;
+    }
+
+    static HashSet<string> ParsePaths(string value)
+    {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrEmpty(value)) return paths;
+        foreach (string path in value.Split(';'))
+            if (!string.IsNullOrWhiteSpace(path))
+                paths.Add(path.Trim().Replace('\\', '/'));
+        return paths;
+    }
+
+    static string TransformPath(Transform transform)
+    {
+        var parts = new List<string>();
+        while (transform != null)
+        {
+            parts.Add(transform.name);
+            transform = transform.parent;
+        }
+        parts.Reverse();
+        return string.Join("/", parts.ToArray());
     }
 
     static void OnScene(Scene scene, LoadSceneMode mode)
@@ -137,15 +180,69 @@ public class PersianFont : BaseUnityPlugin
 
         // diagnostic: report Persian text that is not TextMeshPro
         foreach (UnityEngine.UI.Text u in Object.FindObjectsOfType<UnityEngine.UI.Text>())
-            if (IsPersian(u.text) && seen.Add(u.GetInstanceID()))
-                log.LogInfo("Legacy Text: " + u.name);
+            if (logTexts && IsPersian(u.text) && seen.Add(u.GetInstanceID()))
+                log.LogInfo("Persian text: " + u.text + " | path: " + TransformPath(u.transform));
 
         foreach (TMP_Text t in Object.FindObjectsOfType<TMP_Text>())
         {
             bool rtl = IsPersian(t.text);
             if (t.isRightToLeftText != rtl) t.isRightToLeftText = rtl;
-            if (rtl && t.horizontalAlignment == HorizontalAlignmentOptions.Left)
-                t.horizontalAlignment = HorizontalAlignmentOptions.Right;
+
+            string path = null;
+            bool needsPath = keepAlignment.Count > 0 || forceRight.Count > 0 || forceLeft.Count > 0
+                || (rtl && (t.text.Length > autoRightAlignMinLength
+                    || t.text.IndexOf('\n') >= 0 || t.text.IndexOf('\r') >= 0))
+                || alignmentStates.ContainsKey(t.GetInstanceID());
+            if (needsPath) path = TransformPath(t.transform);
+            if (logTexts && rtl && seen.Add(t.GetInstanceID()))
+                log.LogInfo("Persian text: " + t.text + " | path: "
+                    + (path ?? TransformPath(t.transform)));
+
+            bool shouldAlign = false;
+            HorizontalAlignmentOptions target = t.horizontalAlignment;
+            if (path != null && !keepAlignment.Contains(path))
+            {
+                if (forceRight.Contains(path))
+                {
+                    target = HorizontalAlignmentOptions.Right;
+                    shouldAlign = true;
+                }
+                else if (forceLeft.Contains(path))
+                {
+                    target = HorizontalAlignmentOptions.Left;
+                    shouldAlign = true;
+                }
+                else if (rtl && (t.text.Length > autoRightAlignMinLength
+                    || t.text.IndexOf('\n') >= 0 || t.text.IndexOf('\r') >= 0))
+                {
+                    target = HorizontalAlignmentOptions.Right;
+                    shouldAlign = true;
+                }
+            }
+
+            int id = t.GetInstanceID();
+            AlignmentState state;
+            if (shouldAlign)
+            {
+                if (!alignmentStates.TryGetValue(id, out state))
+                {
+                    state = new AlignmentState { original = t.horizontalAlignment };
+                    alignmentStates[id] = state;
+                }
+                else if (t.horizontalAlignment != state.applied)
+                {
+                    state.original = t.horizontalAlignment;
+                }
+                if (t.horizontalAlignment != target) t.horizontalAlignment = target;
+                state.applied = target;
+            }
+            else if (alignmentStates.TryGetValue(id, out state))
+            {
+                if (t.horizontalAlignment == state.applied
+                    && t.horizontalAlignment != state.original)
+                    t.horizontalAlignment = state.original;
+                alignmentStates.Remove(id);
+            }
         }
     }
 }

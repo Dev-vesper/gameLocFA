@@ -54,6 +54,22 @@ from PySide6.QtGui import QGuiApplication
 assert "Play" in QGuiApplication.clipboard().text()
 print("GUI smoke test passed")
 
+# alignment tab: save automatic and per-object rules to the selected game's config
+alignment_game = tmp / "alignment-game"; (alignment_game / "X_Data").mkdir(parents=True)
+plugin.game.setText(str(alignment_game)); plugin.detect()
+plugin.keep_alignment.setPlainText("PauseMenu/Back/Label")
+plugin.force_right.setPlainText("PauseMenu/Title/Label")
+plugin.force_left.setPlainText("PauseMenu/Cancel/Label")
+plugin.min_text_length.setValue(42)
+plugin.log_texts.setChecked(True)
+plugin.apply_alignment()
+alignment_cfg = (alignment_game / "BepInEx" / "config" / "ir.test.persianfont.cfg")
+alignment_text = alignment_cfg.read_text(encoding="utf-8")
+assert "KeepAlignment = PauseMenu/Back/Label" in alignment_text
+assert "ForceLeft = PauseMenu/Cancel/Label" in alignment_text
+assert "AutoRightAlignMinLength = 42" in alignment_text and "LogTexts = true" in alignment_text
+print("alignment tab ok")
+
 # font tab: pick a font from the system, apply to a fake game folder
 import glob
 fonts = glob.glob("/usr/share/fonts/**/*.ttf", recursive=True)
