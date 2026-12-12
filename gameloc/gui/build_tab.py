@@ -19,6 +19,7 @@ class BuildTab(QWidget):
         self.state = state
         self.info = QLabel()
         self.btn = QPushButton("Build translated dumps")
+        self.btn.setProperty("variant", "primary")
         self.open_btn = QPushButton("Open output folder")
         self.bar = QProgressBar()
         self.log = QPlainTextEdit()

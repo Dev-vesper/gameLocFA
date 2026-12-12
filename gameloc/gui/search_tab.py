@@ -23,6 +23,7 @@ class SearchTab(QWidget):
         self.exact = QCheckBox("Exact")
         self.case = QCheckBox("Match case")
         go = QPushButton("Search")
+        go.setProperty("variant", "primary")
         row = QHBoxLayout()
         for w in (self.query, self.exact, self.case, go):
             row.addWidget(w)
@@ -37,6 +38,7 @@ class SearchTab(QWidget):
         self.table.setColumnWidth(1, 260)
         self.editor = QPlainTextEdit()
         save = QPushButton("Save this value")
+        save.setProperty("variant", "primary")
         self.status = QLabel()
         self.bar = QProgressBar()
 

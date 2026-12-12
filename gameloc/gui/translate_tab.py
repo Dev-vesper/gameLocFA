@@ -56,7 +56,7 @@ class EntryModel(QAbstractTableModel):
             return key
         if role == Qt.ForegroundRole and c == 3:
             s = self.status(key)
-            return QColor("#c0392b") if s.startswith("⚠") else QColor("#27ae60") if s else None
+            return QColor("#b98282") if s.startswith("⚠") else QColor("#91a998") if s else None
 
     def row_changed(self, row):
         self.dataChanged.emit(self.index(row, 0), self.index(row, self.columnCount() - 1))
@@ -138,11 +138,13 @@ class TranslateTab(QWidget):
         self.batch_size.setRange(5, 300)
         self.batch_size.setValue(30)
         self.copy_btn = QPushButton("Copy AI batch")
+        self.copy_btn.setProperty("variant", "primary")
         self.paste_btn = QPushButton("Paste AI result…")
         gloss = QPushButton("Glossary…")
         csv_out = QPushButton("Export CSV")
         csv_in = QPushButton("Import CSV")
         save = QPushButton("Save")
+        save.setProperty("variant", "primary")
         buttons = QHBoxLayout()
         buttons.addWidget(QLabel("Batch size:"))
         buttons.addWidget(self.batch_size)

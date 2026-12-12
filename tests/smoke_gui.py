@@ -9,12 +9,14 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QTabWidget
 
 from gameloc.gui.main_window import MainWindow
 from gameloc.gui.state import AppState
+from gameloc.gui.theme import apply_theme
 
 app = QApplication([])
+apply_theme(app)
 tmp = Path(tempfile.mkdtemp())
 (tmp / "dumps").mkdir()
 (tmp / "dumps" / "a-1.json").write_text(json.dumps(
@@ -23,7 +25,7 @@ tmp = Path(tempfile.mkdtemp())
 state = AppState()
 state.settings = QSettings(str(tmp / "s.ini"), QSettings.IniFormat)
 win = MainWindow(state)
-tabs = win.centralWidget()
+tabs = win.centralWidget().findChild(QTabWidget)
 project, translate, build, search, plugin = (tabs.widget(i) for i in range(5))
 
 project.dump.setText(str(tmp / "dumps")); project.read_fields()   # no store / output chosen

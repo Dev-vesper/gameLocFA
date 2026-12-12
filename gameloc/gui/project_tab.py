@@ -50,6 +50,7 @@ class ProjectTab(QWidget):
         self.desc = QLabel()
         self.desc.setWordWrap(True)
         self.scan_btn = QPushButton("Scan dumps for texts")
+        self.scan_btn.setProperty("variant", "primary")
         self.scan_btn.clicked.connect(self.scan)
         self.bar = QProgressBar()
         self.summary = QLabel("")

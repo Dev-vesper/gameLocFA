@@ -8,6 +8,7 @@ from .plugin_tab import PluginTab
 from .project_tab import ProjectTab
 from .search_tab import SearchTab
 from .state import AppState
+from .theme import CornerFrame
 from .translate_tab import TranslateTab
 
 
@@ -16,14 +17,16 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.state = state or AppState()
         self.setWindowTitle("GameLoc Studio")
-        self.resize(1150, 760)
+        self.resize(1280, 820)
+        self.setMinimumSize(980, 650)
         tabs = QTabWidget()
         tabs.addTab(ProjectTab(self.state), "1 · Project")
         tabs.addTab(TranslateTab(self.state), "2 · Translate")
         tabs.addTab(BuildTab(self.state), "3 · Build")
         tabs.addTab(SearchTab(self.state), "Search && edit")
         tabs.addTab(PluginTab(self.state), "Game plugin")
-        self.setCentralWidget(tabs)
+        self.setCentralWidget(CornerFrame(tabs))
+        self.statusBar().showMessage("Ready")
 
         menu = self.menuBar().addMenu("&Project")
         for text, fn in (("New…", self.new_project), ("Open…", self.open_project),
