@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QTabWidget
 
 from .build_tab import BuildTab
@@ -17,6 +17,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.state = state or AppState()
         self.setWindowTitle("GameLoc Studio")
+        icon = Path(__file__).resolve().parents[2] / "assets" / "GameLocStudio.ico"
+        if icon.is_file():
+            self.setWindowIcon(QIcon(str(icon)))
         self.resize(1280, 820)
         self.setMinimumSize(980, 650)
         tabs = QTabWidget()

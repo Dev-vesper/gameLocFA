@@ -19,6 +19,7 @@ ENV/
 build/
 dist/
 *.egg-info/
+GameLocStudio.spec
 
 # Test and coverage output
 .coverage

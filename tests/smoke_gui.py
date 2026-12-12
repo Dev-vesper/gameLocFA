@@ -25,6 +25,7 @@ tmp = Path(tempfile.mkdtemp())
 state = AppState()
 state.settings = QSettings(str(tmp / "s.ini"), QSettings.IniFormat)
 win = MainWindow(state)
+assert not win.windowIcon().isNull()
 tabs = win.centralWidget().findChild(QTabWidget)
 project, translate, build, search, plugin = (tabs.widget(i) for i in range(5))
 

@@ -1,0 +1,89 @@
+name: Build and publish Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate and check out tag
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG
+          git check-ref-format "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Invalid release tag: $tag"
+          }
+          git show-ref --verify --quiet "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Tag not found. Push the tag first: $tag"
+          }
+          git checkout --detach "refs/tags/$tag"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest pyinstaller==6.19.0 pillow==12.1.0
+
+      - name: Run tests
+        run: |
+          python -m pytest -q tests/test_core.py
+          python tests/smoke_gui.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+      - name: Build Windows executable
+        shell: pwsh
+        run: |
+          python tools\build_icon.py
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not generate the Windows icon."
+          }
+          python -m PyInstaller --noconfirm --clean --onefile --windowed `
+            --name GameLocStudio `
+            --icon assets\GameLocStudio.ico `
+            --add-data "assets/GameLocStudio.ico;assets" `
+            --add-data "gameloc/profiles;gameloc/profiles" `
+            --add-data "gameloc/resources/PersianFont.cs;gameloc/resources" `
+            run.py
+          if ($LASTEXITCODE -ne 0) {
+            throw "PyInstaller failed with exit code $LASTEXITCODE"
+          }
+          if (-not (Test-Path "dist\GameLocStudio.exe")) {
+            throw "PyInstaller did not produce dist\GameLocStudio.exe"
+          }
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: GameLoc Studio ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/GameLocStudio.exe
